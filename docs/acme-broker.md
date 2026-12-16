@@ -132,16 +132,52 @@ broker must be reachable: if it isn't, the dialog says so and nothing changes. o
 list up to date whenever it talks to the broker (status, enrolment, renewal, revoke), and keeps it
 in the CA database. A broker that can't send it doesn't stop the call: opCA logs it and carries on.
 
-**No external account binding yet.** ACME clients can't be required to use EAB. Any client that
-can reach the ACME port can register, and still gets only names inside the permitted domains whose
-challenges it passes. Limit who can reach port 443 at the network.
+**No external account binding yet.** External account binding (EAB, RFC 8555 §7.3.4) lets an
+ACME server accept a new account only when the client presents a key ID and HMAC key handed out
+beforehand, so a machine nobody approved can't register. The broker doesn't offer it yet: any
+client that can reach the ACME port can register, and still gets only names inside the permitted
+domains whose challenges it passes. Limit who can reach port 443 at the network.
 
-**What ACME clients get.** Accounts, orders over http-01, dns-01 and tls-alpn-01 (whichever opCA
-set at pairing), account key changes and deactivation, and revocation by the ordering account or
-by the certificate's own key. A wildcard is validated only by dns-01, IP addresses are refused, and
-names outside the permitted domains are refused when the order is placed. An order lasts 24
-hours. A certificate revoked through ACME goes on the broker's CRL at once, and shows as revoked
-in opCA after its next sync.
+## Getting a certificate
+
+Any RFC 8555 client works (certbot, acme.sh, lego, Caddy, Traefik). A machine needs:
+
+- **The directory URL**, `https://<host>/acme/directory` (see
+  [Ports and the ACME directory](#ports-and-the-acme-directory)). Not port 9443: that is opCA's
+  API, which admits only opCA's operator certificate.
+- **opCA's root certificate in the client's trust store**, since the ACME listener's own
+  certificate is issued by the subordinate.
+- **A way to pass a challenge** for each name, from those opCA set at pairing (all three by
+  default):
+  - http-01: the broker fetches a token from the name on port 80, following up to 10 redirects;
+  - tls-alpn-01: the broker makes a TLS handshake to the name on port 443;
+  - dns-01: the broker looks up a TXT record at `_acme-challenge.<name>`.
+
+What it can get:
+
+- **Names**: DNS names inside the permitted domains, several to a certificate. A wildcard must be
+  the whole leftmost label (`*.home.example`) and is validated only by dns-01. IP addresses,
+  names that aren't A-labels and names outside the permitted domains are refused when the order
+  is placed.
+- **Keys**: RSA 2048–8192, EC P-256 or P-384, and not the ACME account's key.
+- **The certificate**: `serverAuth` only, with a lone CN taken from its names (the CSR's subject is
+  ignored), the CRL and CA certificate URLs (see
+  [The CA certificate and CRL](#the-ca-certificate-and-crl)), and the chain up to but not
+  including the root.
+- **Lifetime**: 30 days, or the order's `notAfter` up to 45, and never past the subordinate's
+  expiry. Renew at about two-thirds of it.
+
+```sh
+certbot certonly --server https://acme.home.example/acme/directory \
+  --standalone -d web01.home.example
+```
+
+Clients also get account key changes and deactivation, and revocation by the ordering account or
+by the certificate's own key. An order lasts 24 hours. While opCA has the broker paused, new
+orders and finalisation are refused with a 503; revocation and the CRL keep working. A
+certificate revoked through ACME goes on the broker's CRL at once, and shows as revoked in opCA
+after its next sync. For a container, [contrib/acme-client](../contrib/acme-client/README.md) is
+a lego image configured from `.env`.
 
 ## Status
 

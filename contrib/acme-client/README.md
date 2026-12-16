@@ -20,8 +20,9 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-`ACME_SERVER` is the broker's directory, `https://<host>:8443/acme/directory`. The broker needs
-no external account binding and takes DNS names only. It issues 30-day leaves, which the default
+`ACME_SERVER` is the broker's directory, `https://<host>/acme/directory`, with `:<port>` if the
+broker's `acme_listen` isn't 443. The broker needs no external account binding and takes DNS
+names only. It issues 30-day leaves, which the default
 renews with 10 days, a third of their life, left.
 
 The certificate and its chain end up at `/data/certificates/<first domain>.crt`, with the key
