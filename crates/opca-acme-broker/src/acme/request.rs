@@ -6,11 +6,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rustls::crypto::CryptoProvider;
 use wslib_crypto_jose::{
-    Error as JoseError, ErrorKind, FlattenedJws, Jwk, KeyRef, ProtectedHeader,
+    Error as JoseError, ErrorKind, FlattenedJws, Jwk, KeyRef, ProtectedHeader, base64url,
 };
 
 use super::store::{Account, AccountStatus, Store};
-use super::{Problem, ProblemType, base64url};
+use super::{Problem, ProblemType};
 
 /// How a request must name its key: new-account by `jwk`, an account's requests by `kid`, revoke-cert by either.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -199,7 +199,7 @@ impl Nonces {
     }
 
     pub fn issue(&self) -> Result<String, wslib_crypto::Error> {
-        let nonce = base64url(&wslib_crypto::random::<16>(&self.provider)?);
+        let nonce = base64url::encode(&wslib_crypto::random::<16>(&self.provider)?);
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         while state.issued.len() >= self.capacity {
             let Some(oldest) = state.issued.pop_front() else {

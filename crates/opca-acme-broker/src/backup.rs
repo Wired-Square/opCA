@@ -15,10 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wslib_appliance_types::backup::{Chosen, RestoreReport};
 use wslib_appliance_types::hooks::{AppInspection, AppRestore};
+use wslib_crypto_jose::base64url;
 use wslib_crypto_x509::{inspect, pem};
 
 use crate::acme::store::{SCHEMA, Store};
-use crate::acme::{base64url, from_base64url};
 use crate::broker::lock_state;
 use crate::enrolment::{self, Enrolled, Mode, bad_request, decimal, rfc_3339};
 use crate::{Broker, Error};
@@ -231,7 +231,7 @@ impl Broker {
                 section.schema
             ));
         }
-        let db = from_base64url(&section.db)
+        let db = base64url::decode(&section.db)
             .and_then(|deflated| inflate(&deflated))
             .ok_or_else(|| "its acme.db is not deflated base64url".to_string())?;
         let staged = self.state.join("restore.db");
@@ -320,7 +320,7 @@ async fn capture_state(state: &Path, acme: Option<&Store>) -> Result<Capture, Er
     let acme = match acme {
         Some(acme) => Some(serde_json::to_value(AcmeSection {
             schema: SCHEMA,
-            db: base64url(&deflate(&snapshot(state, acme).await?)?),
+            db: base64url::encode(&deflate(&snapshot(state, acme).await?)?),
         })?),
         None => None,
     };

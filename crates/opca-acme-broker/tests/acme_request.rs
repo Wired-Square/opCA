@@ -15,7 +15,7 @@ use hyper_util::rt::TokioExecutor;
 use instant_acme::{BodyWrapper, BytesResponse, HttpClient, NewAccount, NewOrder};
 use opca_acme_broker::acme::request::{KeyChange, KeyRule, Nonces, Requests, Signer};
 use opca_acme_broker::acme::store::{Account, AccountStatus};
-use opca_acme_broker::acme::{Problem, ProblemType, Store, base64url};
+use opca_acme_broker::acme::{Problem, ProblemType, Store};
 use ring::rand::SystemRandom;
 use ring::rsa::PublicKeyComponents;
 use ring::signature::{
@@ -28,7 +28,7 @@ use tempfile::TempDir;
 use tokio::net::TcpListener;
 use wslib_crypto::KeyAlgorithm;
 use wslib_crypto_ca::Csr;
-use wslib_crypto_jose::Jwk;
+use wslib_crypto_jose::{Jwk, base64url};
 
 const ACCOUNTS: &str = "https://broker.home.example/acme/account/";
 const NEW_ACCOUNT: &str = "https://broker.home.example/acme/new-account";
@@ -91,15 +91,15 @@ impl TestKey {
             Pair::Ecdsa(pair, crv) => {
                 let point = &pair.public_key().as_ref()[1..];
                 let (x, y) = point.split_at(point.len() / 2);
-                json!({"kty": "EC", "crv": crv, "x": base64url(x), "y": base64url(y)})
+                json!({"kty": "EC", "crv": crv, "x": base64url::encode(x), "y": base64url::encode(y)})
             }
             Pair::Rsa(pair) => {
                 let PublicKeyComponents { n, e } =
                     PublicKeyComponents::<Vec<u8>>::from(pair.public());
-                json!({"kty": "RSA", "n": base64url(&n), "e": base64url(&e)})
+                json!({"kty": "RSA", "n": base64url::encode(&n), "e": base64url::encode(&e)})
             }
             Pair::Ed25519(pair) => {
-                json!({"kty": "OKP", "crv": "Ed25519", "x": base64url(pair.public_key().as_ref())})
+                json!({"kty": "OKP", "crv": "Ed25519", "x": base64url::encode(pair.public_key().as_ref())})
             }
         }
     }
@@ -123,9 +123,9 @@ impl TestKey {
     }
 
     fn jws(&self, protected: Value, payload: &[u8]) -> Vec<u8> {
-        let protected = base64url(protected.to_string().as_bytes());
-        let payload = base64url(payload);
-        let signature = base64url(&self.sign(format!("{protected}.{payload}").as_bytes()));
+        let protected = base64url::encode(protected.to_string().as_bytes());
+        let payload = base64url::encode(payload);
+        let signature = base64url::encode(&self.sign(format!("{protected}.{payload}").as_bytes()));
         json!({"protected": protected, "payload": payload, "signature": signature})
             .to_string()
             .into_bytes()
@@ -358,7 +358,7 @@ async fn a_tampered_payload_fails_and_leaves_the_nonce() {
     let key = key("ES256");
     let header = f.by_jwk(&key, NEW_ACCOUNT);
     let mut body: Value = serde_json::from_slice(&key.jws(header.clone(), b"{}")).unwrap();
-    body["payload"] = json!(base64url(br#"{"contact":[]}"#));
+    body["payload"] = json!(base64url::encode(br#"{"contact":[]}"#));
     let forged = body.to_string().into_bytes();
     assert_eq!(
         f.refusal(&forged, NEW_ACCOUNT, KeyRule::Jwk).await,
@@ -370,13 +370,13 @@ async fn a_tampered_payload_fails_and_leaves_the_nonce() {
 #[tokio::test]
 async fn rsa_1024_is_a_bad_public_key() {
     let f = fixture().await;
-    let jwk = json!({"kty": "RSA", "n": base64url(&[0xc5; 128]), "e": "AQAB"});
+    let jwk = json!({"kty": "RSA", "n": base64url::encode(&[0xc5; 128]), "e": "AQAB"});
     let header =
         json!({"alg": "RS256", "nonce": f.nonces.issue().unwrap(), "url": NEW_ACCOUNT, "jwk": jwk});
     let body = json!({
-        "protected": base64url(header.to_string().as_bytes()),
-        "payload": base64url(b"{}"),
-        "signature": base64url(&[1; 128]),
+        "protected": base64url::encode(header.to_string().as_bytes()),
+        "payload": base64url::encode(b"{}"),
+        "signature": base64url::encode(&[1; 128]),
     })
     .to_string();
     assert_eq!(
@@ -494,7 +494,7 @@ async fn a_key_change_whose_inner_signature_fails_is_malformed() {
             .as_bytes(),
     );
     let mut inner: Value = serde_json::from_slice(&inner).unwrap();
-    inner["payload"] = json!(base64url(b"{}"));
+    inner["payload"] = json!(base64url::encode(b"{}"));
     let body = old.jws(
         f.by_kid(&old, &kid, KEY_CHANGE),
         inner.to_string().as_bytes(),

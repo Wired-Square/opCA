@@ -9,7 +9,9 @@ use opca_core::constants::{DEFAULT_KEY_SIZE, DEFAULT_OP_CONF};
 use opca_core::error::OpcaError;
 use opca_core::op::{self, Error, Item, ItemRef, Runner, Vault};
 use opca_core::services::database::{DkimRecord, DkimSync};
-use opca_core::services::route53::{DkimDnsCheck, Route53Client, check_dkim_record};
+use opca_core::services::route53::{
+    DkimDnsCheck, Route53Client, check_dkim_record, key_record_from_pem,
+};
 use wslib_dns::txt;
 
 use crate::commands::cert::{encrypt_if_asked, encrypted_note};
@@ -43,16 +45,6 @@ fn dns_record<R: Runner>(vault: &Vault<R>, item_title: &str) -> Result<String, S
         .unwrap_or_default()
         .trim()
         .to_string())
-}
-
-/// Format a PEM-encoded public key as a DKIM DNS TXT record value.
-fn format_dkim_dns_record(public_key_pem: &str) -> String {
-    let base64: String = public_key_pem
-        .lines()
-        .filter(|l| !l.starts_with("-----"))
-        .collect::<Vec<_>>()
-        .join("");
-    format!("v=DKIM1; k=rsa; p={base64}")
 }
 
 /// Re-format a TXT value as Route53 expects long records: 255-byte chunks,
@@ -426,7 +418,8 @@ pub async fn create_dkim_key(
     )
     .map_err(|e| e.to_string())?;
 
-    let dns_record = format_dkim_dns_record(&public_pem);
+    let dns_record = key_record_from_pem(&public_pem)
+        .map_err(|e| format!("Failed to build the DKIM record: {e}"))?;
     let created_at = Utc::now().to_rfc3339();
 
     let fields = [

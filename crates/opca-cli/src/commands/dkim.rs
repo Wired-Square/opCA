@@ -5,7 +5,9 @@ use openssl::rsa::Rsa;
 use opca_core::constants::DEFAULT_OP_CONF;
 use opca_core::error::OpcaError;
 use opca_core::op::{self, Error, Item, ItemRef, Runner, ShellRunner};
-use opca_core::services::route53::{DkimDnsCheck, Route53Client, check_dkim_record};
+use opca_core::services::route53::{
+    DkimDnsCheck, Route53Client, check_dkim_record, key_record_from_pem,
+};
 use opca_core::services::storage::AwsCredentials;
 
 use crate::app::AppContext;
@@ -37,15 +39,6 @@ fn aws_credentials<R: Runner>(app: &AppContext<R>) -> Result<AwsCredentials, Opc
         .as_ref()
         .ok_or(OpcaError::CaNotFound)?
         .aws_credentials()
-}
-
-fn format_dkim_dns_record(public_key_pem: &str) -> String {
-    let base64: String = public_key_pem
-        .lines()
-        .filter(|l| !l.starts_with("-----"))
-        .collect::<Vec<_>>()
-        .join("");
-    format!("v=DKIM1; k=rsa; p={base64}")
 }
 
 pub fn dispatch(args: DkimArgs, app: &mut AppContext<ShellRunner>) -> Result<(), OpcaError> {
@@ -105,7 +98,8 @@ fn handle_create<R: Runner>(
     )
     .map_err(|e| OpcaError::Other(e.to_string()))?;
 
-    let dns_record = format_dkim_dns_record(&public_pem);
+    let dns_record = key_record_from_pem(&public_pem)
+        .map_err(|e| OpcaError::Crypto(format!("Failed to build the DKIM record: {e}")))?;
     let created_at = Utc::now().to_rfc3339();
 
     let fields = [

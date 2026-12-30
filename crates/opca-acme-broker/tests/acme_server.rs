@@ -21,7 +21,6 @@ use instant_acme::{
 };
 use opca_acme_api::{ChainUpdate, IssuerState, Status, path};
 use opca_acme_broker::Broker;
-use opca_acme_broker::acme::base64url;
 use opca_acme_broker::acme::validate::{Ports, Validator};
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
@@ -33,6 +32,7 @@ use tokio_rustls::rustls::pki_types::{
     CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName,
 };
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
+use wslib_crypto_jose::base64url;
 use wslib_crypto_x509::{SubjectAltName, inspect, pem};
 use wslib_dns::FakeResolver;
 
@@ -220,13 +220,13 @@ impl Key {
     fn jwk(&self) -> Value {
         let point = &self.pair.public_key().as_ref()[1..];
         let (x, y) = point.split_at(32);
-        json!({"kty": "EC", "crv": "P-256", "x": base64url(x), "y": base64url(y)})
+        json!({"kty": "EC", "crv": "P-256", "x": base64url::encode(x), "y": base64url::encode(y)})
     }
 
     fn jws(&self, mut protected: Value, payload: &[u8]) -> Vec<u8> {
         protected["alg"] = json!("ES256");
-        let protected = base64url(protected.to_string().as_bytes());
-        let payload = base64url(payload);
+        let protected = base64url::encode(protected.to_string().as_bytes());
+        let payload = base64url::encode(payload);
         let signature = self
             .pair
             .sign(
@@ -234,7 +234,7 @@ impl Key {
                 format!("{protected}.{payload}").as_bytes(),
             )
             .unwrap();
-        json!({"protected": protected, "payload": payload, "signature": base64url(signature.as_ref())})
+        json!({"protected": protected, "payload": payload, "signature": base64url::encode(signature.as_ref())})
             .to_string()
             .into_bytes()
     }
@@ -504,7 +504,7 @@ async fn revocation_by_the_account_key_or_the_certificates_key() {
 
         let base = acme.base();
         let url = format!("{base}/acme/revoke-cert");
-        let payload = json!({"certificate": base64url(&leaf(&by_key)), "reason": 4});
+        let payload = json!({"certificate": base64url::encode(&leaf(&by_key)), "reason": 4});
         let header =
             json!({"nonce": acme.https.nonce(&base).await, "url": url, "jwk": cert_key.jwk()});
         let (status, _, body) = acme

@@ -21,7 +21,7 @@ use rustls::crypto::CryptoProvider;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use wslib_crypto_jose::Jwk;
+use wslib_crypto_jose::{Jwk, base64url};
 use wslib_crypto_x509::{inspect, pem};
 
 use super::issue::{Issuer, check_identifier};
@@ -31,7 +31,7 @@ use super::store::{
     NewAuthorisation, NewOrder, Order, OrderStatus, Store, Validation,
 };
 use super::validate::Validate;
-use super::{Problem, ProblemType, from_base64url};
+use super::{Problem, ProblemType};
 use crate::enrolment::decimal;
 use crate::pki::Published;
 
@@ -509,7 +509,7 @@ async fn finalise(State(server): Shared, Id(id): Id, post: Post) -> Result<Respo
         .into());
     }
     let request: FinaliseRequest = parse(&payload)?;
-    let csr = from_base64url(&request.csr)
+    let csr = base64url::decode(&request.csr)
         .ok_or_else(|| Problem::new(ProblemType::BadCsr, "the CSR is not base64url"))?;
     server
         .issuing()?
@@ -618,7 +618,7 @@ struct RevocationRequest {
 async fn revoke(State(server): Shared, post: Post) -> Result<Response, Refusal> {
     let verified = post.verify(&server, KeyRule::Either).await?;
     let request: RevocationRequest = parse(&verified.payload)?;
-    let der = from_base64url(&request.certificate)
+    let der = base64url::decode(&request.certificate)
         .ok_or_else(|| malformed("the certificate is not base64url"))?;
     let leaf = inspect(&der).map_err(malformed)?;
     let serial = decimal(&leaf.serial);

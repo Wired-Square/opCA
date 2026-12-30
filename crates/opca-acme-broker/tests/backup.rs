@@ -12,7 +12,6 @@ use std::time::{Duration, SystemTime};
 
 use opca_acme_api::path;
 use opca_acme_broker::Mode;
-use opca_acme_broker::acme::from_base64url;
 use opca_acme_broker::app::{HOOKS_SOCKET, Hooked};
 use serde_json::{Value, json};
 use support::{
@@ -24,6 +23,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use wslib_appliance_types::backup::RestoreReport;
 use wslib_appliance_types::hooks::{AppAbout, AppInspection, HookIndex};
+use wslib_crypto_jose::base64url;
 use wslib_crypto_x509::pem;
 
 async fn console(hooked: Hooked) -> TempDir {
@@ -82,7 +82,7 @@ async fn total(running: &Running) -> u64 {
 
 fn inflated_db(capture: &str) -> Vec<u8> {
     let capture: Value = serde_json::from_str(capture).unwrap();
-    let deflated = from_base64url(capture["acme"]["db"].as_str().unwrap()).unwrap();
+    let deflated = base64url::decode(capture["acme"]["db"].as_str().unwrap()).unwrap();
     let mut db = Vec::new();
     flate2::read::DeflateDecoder::new(&deflated[..])
         .read_to_end(&mut db)
@@ -273,7 +273,7 @@ async fn inspect_blocks_a_capture_that_cannot_be_restored_and_restore_refuses_it
         let mut encoder =
             flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
         std::io::Write::write_all(&mut encoder, b"not a database").unwrap();
-        opca_acme_broker::acme::base64url(&encoder.finish().unwrap())
+        base64url::encode(&encoder.finish().unwrap())
     };
     let cases = [
         (
