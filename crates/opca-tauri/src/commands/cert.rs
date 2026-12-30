@@ -11,9 +11,10 @@ use opca_core::services::ca::{CertificateAuthority, Renewal};
 use opca_core::services::cert::{CertBundleConfig, CertType, CertificateBundle, KeyAlgorithm};
 use opca_core::services::database::{CertLookup, CertRecord, ExternalCertRecord, is_expiring_soon};
 use opca_core::services::san;
+use wslib_crypto_x509::pem;
 use zeroize::Zeroizing;
 
-use crate::commands::inspect_helpers::{key_type, spki_fingerprint, strip_line_indentation};
+use crate::commands::inspect_helpers::{key_type, spki_fingerprint};
 
 pub(crate) fn external_item_title(record: &ExternalCertRecord) -> Result<String, String> {
     record
@@ -1207,7 +1208,9 @@ pub async fn get_external_cert_private_key(
 
 #[tauri::command]
 pub async fn inspect_certificate(cert_pem: String) -> Result<InspectCertificateResult, String> {
-    let cert = X509::from_pem(strip_line_indentation(&cert_pem).as_bytes())
+    let pem =
+        pem::normalise(&cert_pem).map_err(|e| format!("Failed to parse certificate PEM: {e}"))?;
+    let cert = X509::from_pem(pem.as_bytes())
         .map_err(|e| format!("Failed to parse certificate PEM: {e}"))?;
 
     let text_bytes = cert

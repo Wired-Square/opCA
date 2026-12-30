@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- A vault backup is written whole or not at all, and is owner-only even when
+  it replaces a file others could read. Its destination must be a regular
+  file: a symlink is replaced, not followed.
+- On macOS the vault lock and the ignored-by field record the short host name,
+  without `.local` or a domain.
+- `opca` export commands expand `~` in an output path.
+
 ## [0.104.0] - 2026-11-17
 
 ### Added

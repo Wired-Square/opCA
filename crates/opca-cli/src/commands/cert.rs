@@ -4,6 +4,7 @@ use opca_core::error::OpcaError;
 use opca_core::op::{Runner, ShellRunner};
 use opca_core::services::cert::{CertBundleConfig, CertType, CertificateBundle};
 use opca_core::services::database::{CertLookup, CertificateAuthorityDB};
+use opca_core::utils::files::{Readers, write_bytes};
 
 use crate::app::{AppContext, with_lock};
 use crate::output;
@@ -102,7 +103,7 @@ fn handle_export<R: Runner>(
             let encoded = base64::engine::general_purpose::STANDARD.encode(&pkcs12_data);
             println!("{encoded}");
         } else if let Some(ref path) = args.outfile {
-            super::ca::write_file(path, &pkcs12_data, 0o600)?;
+            write_bytes(path, &pkcs12_data, false, false, Readers::Private)?;
             output::print_result(&format!("PKCS#12 written to {path}"), true);
         } else {
             return Err(OpcaError::Other(
@@ -125,13 +126,13 @@ fn handle_export<R: Runner>(
         }
 
         if let Some(ref path) = args.cert_out {
-            super::ca::write_file(path, cert_pem.as_bytes(), 0o644)?;
+            write_bytes(path, cert_pem.as_bytes(), false, false, Readers::Readable)?;
             output::print_result(&format!("Certificate written to {path}"), true);
         }
         if let Some(ref path) = args.key_out
             && let Some(ref kp) = key_pem
         {
-            super::ca::write_file(path, kp.as_bytes(), 0o600)?;
+            write_bytes(path, kp.as_bytes(), false, false, Readers::Private)?;
             output::print_result(&format!("Private key written to {path}"), true);
         }
 

@@ -16,7 +16,6 @@ use openssl::asn1::Asn1Time;
 use openssl::ec::Asn1Flag;
 use openssl::x509::{X509, X509Req};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::constants::{
     CRL_BATCH_PERIOD_DAYS, CRL_BATCH_SIZE, CRL_BATCH_WINDOW_DAYS, DEFAULT_OP_CONF,
@@ -36,6 +35,7 @@ use crate::services::database::models::{
 use crate::services::local_backup::{self, BackupSource, LocalBackup};
 use crate::services::storage::{self, Visibility};
 use crate::utils::datetime::{self, DateTimeFormat};
+use wslib_crypto::Fingerprint;
 use wslib_crypto_ca::{
     Authority, CrlView, Csr, KeyIdentifierMethod, Profile, Revocation, SanPolicy, Serial, Validity,
     X509_CRL,
@@ -47,7 +47,7 @@ use wslib_crypto_x509::AttributeValue;
 /// require a 1Password CLI round-trip.
 fn local_user() -> String {
     let user = whoami::username();
-    let host = whoami::fallible::hostname().unwrap_or_else(|_| "unknown-host".into());
+    let host = wslib_host::hostname().unwrap_or_else(|| "unknown-host".into());
     format!("{user}@{host}")
 }
 
@@ -341,7 +341,7 @@ impl<R: Runner> CertificateAuthority<R> {
                 other => other,
             })?;
 
-        let fingerprint = sha256_hex(ca_database_sql.as_bytes());
+        let fingerprint = Fingerprint::of(ca_database_sql.as_bytes()).to_string();
         let (mut db, _migration) = CertificateAuthorityDB::from_sql_dump(&ca_database_sql)?;
         db.download_fingerprint = Some(fingerprint);
 
@@ -406,7 +406,7 @@ impl<R: Runner> CertificateAuthority<R> {
             op_config.ca_database_filename,
             sql.as_bytes(),
         )?;
-        db.download_fingerprint = Some(sha256_hex(sql.as_bytes()));
+        db.download_fingerprint = Some(Fingerprint::of(sql.as_bytes()).to_string());
 
         Ok(Self {
             vault,
@@ -1505,7 +1505,7 @@ impl<R: Runner> CertificateAuthority<R> {
             .as_ref()
             .ok_or_else(|| OpcaError::Other("CA not initialised".into()))?;
         let bytes = db.export_database_binary()?;
-        let fingerprint = sha256_hex(&bytes);
+        let fingerprint = Fingerprint::of(&bytes).to_string();
         Ok(Some(PrivateStoreJob {
             bytes,
             uri,
@@ -1537,7 +1537,7 @@ impl<R: Runner> CertificateAuthority<R> {
     fn update_db_fingerprint(&mut self) -> Result<(), OpcaError> {
         if let Some(ref mut db) = self.ca_database {
             let export = db.export_database()?;
-            db.download_fingerprint = Some(sha256_hex(&export));
+            db.download_fingerprint = Some(Fingerprint::of(&export).to_string());
         }
         Ok(())
     }
@@ -2058,13 +2058,6 @@ fn build_crl(
     Ok(wslib_crypto_x509::pem::encode(X509_CRL, &der))
 }
 
-/// Compute SHA-256 hex digest.
-fn sha256_hex(data: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(data);
-    format!("{:x}", hasher.finalize())
-}
-
 /// The fields of a pending CSR's `CSR_<cn>` item, which holds its private key.
 pub fn csr_item_fields(
     cert_type: &CertType,
@@ -2349,15 +2342,6 @@ mod tests {
         assert_eq!(ext.issuer_subject, Some("CN=IssuerCN,O=Issuer".to_string()));
         assert_eq!(ext.cert_type, Some("external".to_string()));
         assert!(ext.import_date.is_some());
-    }
-
-    #[test]
-    fn test_sha256_hex() {
-        let hash = sha256_hex(b"hello");
-        assert_eq!(
-            hash,
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-        );
     }
 
     #[test]

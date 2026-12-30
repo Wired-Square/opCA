@@ -1,11 +1,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use log::{error, info};
 use md5;
-use rand::RngCore;
 use tauri::{Emitter, State, Window};
 
 use opca_core::constants::DEFAULT_OP_CONF;
@@ -14,6 +11,8 @@ use opca_core::op::{self, Assignment};
 use opca_core::services::backup::{decrypt_payload, encrypt_payload};
 use opca_core::services::storage::Visibility;
 use opca_core::services::vault::{BackupPayload, VaultBackup};
+use opca_core::utils::files::{Readers, write_bytes};
+use wslib_secret::{Encoding, Secret};
 
 use crate::commands::dto::{BackupInfoResult, BackupItemCount, RestoreResult};
 use crate::state::{AppState, Connection, Runner};
@@ -68,7 +67,7 @@ pub async fn vault_backup(
     })?;
 
     emit_progress(&window, "Writing backup file\u{2026}");
-    write_backup_file(&path, &encrypted).map_err(|e| {
+    write_bytes(&path, &encrypted, true, false, Readers::Private).map_err(|e| {
         state.log_err("vault_backup", Some(e.to_string()));
         e.to_string()
     })?;
@@ -287,9 +286,9 @@ pub async fn vault_default_filename(state: State<'_, AppState>) -> Result<String
 /// matching the Python implementation's `secrets.token_urlsafe(32)`.
 #[tauri::command]
 pub async fn generate_password() -> Result<String, String> {
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    Ok(URL_SAFE_NO_PAD.encode(bytes))
+    Secret::random::<32>(Encoding::Base64Url)
+        .map(|password| password.expose().to_string())
+        .map_err(|e| e.to_string())
 }
 
 /// Store a backup password in 1Password as a Password category item.
@@ -341,31 +340,6 @@ pub async fn file_md5(path: String) -> Result<String, String> {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/// Write backup bytes to a file with restrictive permissions (0o600).
-fn write_backup_file(path: &str, data: &[u8]) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)
-            .map_err(|e| format!("Failed to create '{}': {}", path, e))?;
-        file.write_all(data)
-            .map_err(|e| format!("Failed to write '{}': {}", path, e))?;
-    }
-
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, data).map_err(|e| format!("Failed to write '{}': {}", path, e))?;
-    }
-
-    Ok(())
-}
 
 /// Convert a HashMap of type → count into a sorted Vec of BackupItemCount.
 fn counts_to_breakdown(counts: &HashMap<String, usize>) -> Vec<BackupItemCount> {

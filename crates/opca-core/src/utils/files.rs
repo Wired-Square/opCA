@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use wslib_file_atomic::{Options, Readers};
+use wslib_file_atomic::Options;
+pub use wslib_file_atomic::Readers;
 
 use crate::error::OpcaError;
 

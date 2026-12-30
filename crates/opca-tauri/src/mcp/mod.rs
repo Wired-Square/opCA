@@ -6,11 +6,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use log::{info, warn};
+use opca_core::utils::files::{Readers, write_bytes};
 use tauri::AppHandle;
 use wslib_mcp::CancellationToken;
 use wslib_mcp::http::{self, HttpConfig};
 use wslib_mcp::server::ToolServer;
 use wslib_mcp::tauri_bridge::TauriBridge;
+use wslib_secret::{Encoding, Secret};
 
 use tools::OpcaTools;
 
@@ -27,7 +29,13 @@ fn try_start(app: AppHandle) -> Result<(), String> {
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(DEFAULT_PORT);
-    let token = std::env::var("OPCA_MCP_TOKEN").unwrap_or_else(|_| random_token());
+    let token = match std::env::var("OPCA_MCP_TOKEN") {
+        Ok(token) => token,
+        Err(_) => Secret::random::<32>(Encoding::Base64Url)
+            .map_err(|e| e.to_string())?
+            .expose()
+            .to_string(),
+    };
     let listener = http::bind_with_retry(
         SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(2),
@@ -37,7 +45,9 @@ fn try_start(app: AppHandle) -> Result<(), String> {
     let url = format!("http://127.0.0.1:{port}/mcp");
     // Outside app data: reading another app's container from a terminal trips macOS's privacy prompt.
     let handoff = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/mcp.json");
-    write_handoff(&handoff, &serde_json::json!({ "url": url, "token": token }))?;
+    let contents = serde_json::json!({ "url": url, "token": token }).to_string();
+    write_bytes(&handoff, contents.as_bytes(), true, true, Readers::Private)
+        .map_err(|e| e.to_string())?;
 
     let page = TauriBridge::new(&app);
     let router = Arc::new(OpcaTools::router());
@@ -64,26 +74,4 @@ fn try_start(app: AppHandle) -> Result<(), String> {
     });
     info!("[mcp] dev server on {url}; token in {}", handoff.display());
     Ok(())
-}
-
-fn random_token() -> String {
-    rand::random::<[u8; 24]>()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn write_handoff(path: &Path, value: &serde_json::Value) -> Result<(), String> {
-    use std::io::Write;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options
-        .open(path)
-        .and_then(|mut f| f.write_all(value.to_string().as_bytes()))
-        .map_err(|e| format!("{}: {e}", path.display()))
 }

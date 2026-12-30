@@ -3,6 +3,7 @@ use opca_core::error::OpcaError;
 use opca_core::op::{Runner, ShellRunner};
 use opca_core::services::ca::parse_crl_metadata;
 use opca_core::utils::datetime::{DateTimeFormat, format_datetime};
+use opca_core::utils::files::{Readers, write_bytes};
 
 use crate::app::{AppContext, with_lock};
 use crate::output;
@@ -62,7 +63,7 @@ fn handle_export<R: Runner>(
     };
 
     if let Some(ref path) = outfile {
-        super::ca::write_file(path, &data, 0o644)?;
+        write_bytes(path, &data, false, false, Readers::Readable)?;
         output::print_result(&format!("CRL written to {path}"), true);
     } else {
         // stdout
