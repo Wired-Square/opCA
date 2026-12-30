@@ -109,7 +109,7 @@ impl VaultLock {
         ttl: u64,
     ) -> Result<(), OpcaError> {
         let (holder_email, holder_name) = current_user(vault);
-        let hostname = gethostname::gethostname().to_string_lossy().into_owned();
+        let hostname = wslib_host::hostname().unwrap_or_else(|| "unknown-host".into());
         let fields = [
             (FIELD_HOLDER_EMAIL, holder_email),
             (FIELD_HOLDER_NAME, holder_name),

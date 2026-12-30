@@ -5,6 +5,7 @@ use opca_core::error::OpcaError;
 use opca_core::op::{Runner, ShellRunner};
 use opca_core::services::backup::{decrypt_payload, encrypt_payload};
 use opca_core::services::vault::{BackupPayload, VaultBackup};
+use opca_core::utils::files::{Readers, write_bytes};
 
 use crate::app::AppContext;
 use crate::output;
@@ -54,7 +55,7 @@ fn handle_backup<R: Runner>(
 
     let encrypted = encrypt_payload(&json_bytes, &password)?;
 
-    write_backup_file(&path, &encrypted)?;
+    write_bytes(&path, &encrypted, true, false, Readers::Private)?;
     output::print_result(&format!("Backup saved to {path}"), true);
 
     Ok(())
@@ -144,32 +145,6 @@ fn print_item_counts(counts: &HashMap<String, usize>) {
     for (item_type, count) in sorted {
         output::info(&format!("  {item_type}"), &count.to_string());
     }
-}
-
-fn write_backup_file(path: &str, data: &[u8]) -> Result<(), OpcaError> {
-    use std::io::Write;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)
-            .map_err(|e| OpcaError::Io(format!("Failed to create '{path}': {e}")))?;
-        file.write_all(data)
-            .map_err(|e| OpcaError::Io(format!("Failed to write '{path}': {e}")))?;
-    }
-
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, data)
-            .map_err(|e| OpcaError::Io(format!("Failed to write '{path}': {e}")))?;
-    }
-
-    Ok(())
 }
 
 fn dirs_home() -> Option<String> {

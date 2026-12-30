@@ -13,6 +13,7 @@ use opca_core::services::database::{CertLookup, CsrLookup, CsrRecord};
 use opca_core::services::san;
 use opca_core::utils::datetime::{DateTimeFormat, now_utc_str};
 use wslib_crypto_ca::CsrView;
+use wslib_crypto_x509::pem;
 
 use crate::commands::cert::external_item_title;
 use crate::commands::dto::{
@@ -20,7 +21,7 @@ use crate::commands::dto::{
     GenerateCsrFromCertRequest, ImportCsrCertRequest, InspectCsrResult, SignCsrRequest,
     SignCsrResult,
 };
-use crate::commands::inspect_helpers::{key_type, spki_fingerprint, strip_line_indentation};
+use crate::commands::inspect_helpers::{key_type, spki_fingerprint};
 use crate::state::AppState;
 
 fn record_to_list_item(r: &CsrRecord) -> CsrListItem {
@@ -509,8 +510,9 @@ pub async fn import_csr_cert(
 
 #[tauri::command]
 pub async fn inspect_csr(csr_pem: String) -> Result<InspectCsrResult, String> {
-    let csr = X509Req::from_pem(strip_line_indentation(&csr_pem).as_bytes())
-        .map_err(|e| format!("Failed to parse CSR PEM: {e}"))?;
+    let pem = pem::normalise(&csr_pem).map_err(|e| format!("Failed to parse CSR PEM: {e}"))?;
+    let csr =
+        X509Req::from_pem(pem.as_bytes()).map_err(|e| format!("Failed to parse CSR PEM: {e}"))?;
 
     let text_bytes = csr
         .to_text()

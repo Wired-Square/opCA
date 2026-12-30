@@ -274,7 +274,7 @@ event system.
 
 **Ignore (a "don't-notify" overlay)** — ignoring a cert **never changes its
 status**. It records four audit columns (`ignored_at`, `ignored_by` =
-`username@hostname` from the `whoami` crate, `ignored_reason` ∈ {`renewed`,
+`username@hostname` from `whoami` and `wslib-host`, `ignored_reason` ∈ {`renewed`,
 `rekeyed`, `manual`, `deleted`}, `ignored_note`) and adds the serial to the `certs_ignored`
 overlay set. The cert keeps appearing in its real bucket — a still-valid ignored
 cert is `Valid` (or `Expiring Soon`), an expired ignored cert is `Expired` —
@@ -745,7 +745,8 @@ page's manual `upload_ca_database` remains a synchronous, foreground sync.)
   module exposes `#[tauri::command]` async functions that deserialise DTOs,
   call into `opca-core`, and return serialisable results. DTO shapes are
   defined in [commands/dto.rs](../crates/opca-tauri/src/commands/dto.rs).
-  The certificate, CSR and CRL Inspect commands read their fields from
+  The certificate, CSR and CRL Inspect commands clean pasted PEM with
+  `wslib_crypto_x509::pem::normalise` and read their fields from
   `wslib_crypto_x509::inspect`, `CsrView` and `CrlView`: subject and issuer
   in RFC 4514 form (`EMAIL=…,O=…,CN=…`), the decimal serial, the key as
   opCA's `RSA` / `EC` / `Ed25519` with `KeyDescription::bits` (none for

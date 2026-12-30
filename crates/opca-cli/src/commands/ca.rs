@@ -3,6 +3,7 @@ use opca_core::op::{Runner, ShellRunner};
 use opca_core::services::ca::{CaExpiryWarning, CertificateAuthority};
 use opca_core::services::cert::KeyAlgorithm;
 use opca_core::services::database::CaConfig;
+use opca_core::utils::files::{Readers, write_bytes};
 
 use crate::app::{AppContext, with_lock};
 use crate::output;
@@ -199,13 +200,13 @@ fn handle_export<R: Runner>(
 
     // File output
     if let Some(ref path) = cert_out {
-        write_file(path, cert_pem.as_bytes(), 0o644)?;
+        write_bytes(path, cert_pem.as_bytes(), false, false, Readers::Readable)?;
         output::print_result(&format!("Certificate written to {path}"), true);
     }
     if let Some(ref path) = key_out
         && let Some(ref kp) = key_pem
     {
-        write_file(path, kp.as_bytes(), 0o600)?;
+        write_bytes(path, kp.as_bytes(), false, false, Readers::Private)?;
         output::print_result(&format!("Private key written to {path}"), true);
     }
 
@@ -422,37 +423,6 @@ pub fn warn_ca_expiry<R: Runner>(app: &AppContext<R>) {
             CaExpiryWarning::None => {}
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-pub fn write_file(path: &str, data: &[u8], mode: u32) -> Result<(), OpcaError> {
-    use std::io::Write;
-
-    if std::path::Path::new(path).exists() {
-        return Err(OpcaError::Io(format!("File already exists: {path}")));
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(mode)
-            .open(path)?;
-        f.write_all(data)?;
-    }
-
-    #[cfg(not(unix))]
-    {
-        let _ = mode;
-        std::fs::write(path, data)?;
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]

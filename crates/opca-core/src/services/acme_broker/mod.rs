@@ -31,6 +31,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
+use wslib_error::Chain;
 use wslib_pairing::{PairingUri, SpkiSha256};
 use wslib_tls::{Cause, KeyFingerprint, Outbound, Rejection, Trust};
 
@@ -275,13 +276,9 @@ impl BrokerClient {
                 message: pinned.to_string(),
             };
         }
-        let mut message = self.endpoint.authority();
-        let mut next = Some(error);
-        while let Some(error) = next {
-            message = format!("{message}: {error}");
-            next = error.source();
+        BrokerError::Unreachable {
+            message: format!("{}: {}", self.endpoint.authority(), Chain::new(error)),
         }
-        BrokerError::Unreachable { message }
     }
 }
 
