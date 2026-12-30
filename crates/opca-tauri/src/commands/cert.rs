@@ -12,6 +12,7 @@ use opca_core::services::cert::{CertBundleConfig, CertType, CertificateBundle, K
 use opca_core::services::database::{CertLookup, CertRecord, ExternalCertRecord, is_expiring_soon};
 use opca_core::services::san;
 use wslib_crypto_x509::pem;
+use wslib_error::Chain;
 use zeroize::Zeroizing;
 
 use crate::commands::inspect_helpers::{key_type, spki_fingerprint};
@@ -1221,8 +1222,8 @@ pub async fn inspect_certificate(cert_pem: String) -> Result<InspectCertificateR
     let der = cert
         .to_der()
         .map_err(|e| format!("Failed to encode certificate: {e}"))?;
-    let view =
-        wslib_crypto_x509::inspect(&der).map_err(|e| format!("Failed to read certificate: {e}"))?;
+    let view = wslib_crypto_x509::inspect(&der)
+        .map_err(|e| format!("Failed to read certificate: {}", Chain::new(&e)))?;
 
     let cn = cert
         .subject_name()

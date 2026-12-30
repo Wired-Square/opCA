@@ -34,6 +34,7 @@ use super::validate::Validate;
 use super::{Problem, ProblemType};
 use crate::enrolment::decimal;
 use crate::pki::Published;
+use crate::told;
 
 /// How long an order and its authorisations live, as step-ca's default.
 pub const ORDER_LIFETIME: Duration = Duration::from_secs(86_400);
@@ -620,7 +621,7 @@ async fn revoke(State(server): Shared, post: Post) -> Result<Response, Refusal> 
     let request: RevocationRequest = parse(&verified.payload)?;
     let der = base64url::decode(&request.certificate)
         .ok_or_else(|| malformed("the certificate is not base64url"))?;
-    let leaf = inspect(&der).map_err(malformed)?;
+    let leaf = inspect(&der).map_err(told).map_err(malformed)?;
     let serial = decimal(&leaf.serial);
     let issued = server
         .store

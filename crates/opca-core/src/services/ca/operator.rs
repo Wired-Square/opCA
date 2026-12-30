@@ -7,6 +7,7 @@ use chrono::Utc;
 use openssl::pkey::{PKey, Private};
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use wslib_crypto_ca::{Csr, Serial, Subject, Validity};
+use wslib_error::Chain;
 use wslib_pairing::SpkiSha256;
 use wslib_tls::KeyFingerprint;
 
@@ -38,8 +39,8 @@ impl Operator {
         let leaf = chain
             .first()
             .ok_or_else(|| OpcaError::InvalidCertificate("An empty client chain".into()))?;
-        let fingerprint =
-            KeyFingerprint::of(leaf).map_err(|e| OpcaError::InvalidCertificate(e.to_string()))?;
+        let fingerprint = KeyFingerprint::of(leaf)
+            .map_err(|e| OpcaError::InvalidCertificate(Chain::new(&e).to_string()))?;
         let pin = SpkiSha256::from(*fingerprint.0.as_bytes()).to_string();
         Ok(Self { chain, key, pin })
     }

@@ -12,10 +12,11 @@ use wslib_crypto::{KeyAlgorithm, Signer};
 use wslib_crypto_ca::{CERTIFICATE_REQUEST, CsrView, Subject, build_csr};
 use wslib_crypto_x509::SubjectAltName;
 use wslib_crypto_x509::pem::{self, PRIVATE_KEY};
+use wslib_error::Chain;
 use wslib_http_server::Tls;
 use wslib_pairing::{OneTimeCode, PairingCode, PairingUri, SpkiSha256, Status};
 use wslib_service::Held;
-use wslib_tls::{Location, Serving};
+use wslib_tls::{Location, Origin, Serving, SetAside, Started};
 
 use crate::acme::Store;
 use crate::acme::listener::AcmeListener;
@@ -24,7 +25,7 @@ use crate::acme::validate::Validator;
 use crate::enrolled::{operator_config, root_of};
 use crate::enrolment::{self, Mode, host_within, internal};
 use crate::pki::{Published, origin};
-use crate::{Config, Error};
+use crate::{Config, Error, told};
 
 pub use opca_acme_api::PAIRING_SCHEME as SCHEME;
 pub const ATTEMPTS: NonZeroU32 = NonZeroU32::new(5).unwrap();
@@ -74,12 +75,12 @@ impl Broker {
         let provider = Arc::new(default_provider());
         let subordinate = Subordinate::load_or_generate(provider.clone(), state, &config.host)?;
         let location = Location::managed(state.join("api.crt"), state.join("api.key"));
-        let serving = Serving::load_or_mint(
+        let serving = logged(Serving::load_or_mint(
             provider.clone(),
             location,
             || vec![name],
             KeyAlgorithm::EcP256,
-        )?;
+        )?);
         let code_path = code_path(state);
         let (code, issued) = match OneTimeCode::open(&code_path)? {
             Some(code) => (code, None),
@@ -238,6 +239,29 @@ impl Broker {
     }
 }
 
+/// The pair to serve the API with, once the log has where it came from.
+fn logged(started: Started) -> Serving {
+    let warn = |aside: &SetAside, what: &str| {
+        tracing::warn!(reason = %Chain::new(&aside.reason), moved = ?aside.paths, "{what}");
+    };
+    if let Some(aside) = &started.interrupted {
+        warn(
+            aside,
+            "set aside an unfinished write of the API key and certificate",
+        );
+    }
+    match &started.origin {
+        Origin::Loaded => {}
+        Origin::Minted => tracing::info!("made the API key and certificate"),
+        Origin::Replaced(aside) => warn(
+            aside,
+            "the API key and certificate could not be used, so new ones replace them: opCA \
+             refuses the new key if it was enrolled with, or given a pairing URI for, the old one",
+        ),
+    }
+    started.serving
+}
+
 pub(crate) fn code_path(state: &Path) -> PathBuf {
     state.join("pairing-code")
 }
@@ -292,7 +316,7 @@ impl Subordinate {
             tracing::info!(key = %key_path.display(), "made the subordinate key");
         }
         let key = pem::private_key(&read(&key_path)?)
-            .map_err(|e| format!("{}: {e}", key_path.display()))?;
+            .map_err(|e| format!("{}: {}", key_path.display(), told(e)))?;
         let signer = Signer::new(provider, &key)?;
 
         let subject = Subject::new(format!("opCA ACME broker {host}"));

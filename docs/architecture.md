@@ -1171,6 +1171,9 @@ Organised under [src/](../crates/opca-acme-broker/src):
   of which refreshes the ACME listener.
 - [api.rs](../crates/opca-acme-broker/src/api.rs) — the axum routes, served by
   `wslib-http-server`.
+- [listen.rs](../crates/opca-acme-broker/src/listen.rs) — what the API, ACME
+  and PKI listeners serve through. `wslib-http-server` only returns what went
+  wrong, so this logs refused accepts and the connections a stop cut off.
 - [acme/](../crates/opca-acme-broker/src/acme) — the broker's own ACME server
   (RFC 8555):
   - [listener.rs](../crates/opca-acme-broker/src/acme/listener.rs) — the ACME

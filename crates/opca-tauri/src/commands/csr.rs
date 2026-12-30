@@ -14,6 +14,7 @@ use opca_core::services::san;
 use opca_core::utils::datetime::{DateTimeFormat, now_utc_str};
 use wslib_crypto_ca::CsrView;
 use wslib_crypto_x509::pem;
+use wslib_error::Chain;
 
 use crate::commands::cert::external_item_title;
 use crate::commands::dto::{
@@ -522,7 +523,8 @@ pub async fn inspect_csr(csr_pem: String) -> Result<InspectCsrResult, String> {
     let der = csr
         .to_der()
         .map_err(|e| format!("Failed to encode CSR: {e}"))?;
-    let view = CsrView::from_der(&der).map_err(|e| format!("Failed to read CSR: {e}"))?;
+    let view =
+        CsrView::from_der(&der).map_err(|e| format!("Failed to read CSR: {}", Chain::new(&e)))?;
 
     Ok(InspectCsrResult {
         cn: csr_cn(&csr),
