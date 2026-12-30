@@ -29,8 +29,8 @@ wslib-crypto = { version = "0.1", registry = "wired-square" }
 wslib-crypto-x509 = { version = "0.1.3", registry = "wired-square" }
 wslib-crypto-ca = { version = "0.2.1", registry = "wired-square" }
 wslib-dns-mail = { version = "0.6.1", registry = "wired-square" }
-wslib-1password = { version = "0.1.1", registry = "wired-square" }
-# wslib-1password traces each `op` call; this forwards them to `log`.
+wslib-1password = { version = "0.2.1", registry = "wired-square" }
+# Forwards what wslib-tls and wslib-mcp trace to `log`.
 tracing = { version = "0.1", features = ["log"] }
 aws-sdk-s3 = "1"
 aws-sdk-route53 = "1"
@@ -51,7 +51,7 @@ wslib-pairing = { version = "0.1.0", registry = "wired-square" }
 wslib-tls = { version = "0.2.2", registry = "wired-square" }
 
 [dev-dependencies]
-wslib-1password = { version = "0.1.1", registry = "wired-square", features = ["testing"] }
+wslib-1password = { version = "0.2.1", registry = "wired-square", features = ["testing"] }
 wslib-dns = { version = "0.3.1", registry = "wired-square", features = ["testing"] }
 
 [features]

@@ -67,7 +67,9 @@ Organised by concern under [src/](../crates/opca-core/src):
   send their values as a JSON template on stdin; edits still pass them in argv.
   Its `ShellRunner` (the default runner of its `Op` and `Vault`) makes a call
   once more when 1Password refuses it as racing another write (409), which it
-  does only to a write that did not land.
+  does only to a write that did not land. Each call is logged with its time, at
+  debug, or at warn when it fails; values are redacted and `op`'s stderr is left
+  out.
 - [vault_lock.rs](../crates/opca-core/src/vault_lock.rs) — advisory lock
   implemented as a 1Password Secure Note (`CA_Lock`). `op` never refuses a
   duplicate title, so each acquirer creates its own lock and the one 1Password

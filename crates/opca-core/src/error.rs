@@ -139,7 +139,7 @@ impl From<wslib_1password::Error> for OpcaError {
             E::ItemConflict(m) => OpcaError::ItemConflict(m),
             E::Ambiguous { title, ids } => OpcaError::AmbiguousItem { title, ids },
             E::Cli { message, .. } => OpcaError::CliError(message),
-            E::TimedOut | E::Io(_) => OpcaError::Io(err.to_string()),
+            E::TimedOut | E::Io(_) => OpcaError::Io(wslib_error::Chain::new(&err).to_string()),
             other => OpcaError::CliError(other.to_string()),
         }
     }

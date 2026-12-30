@@ -8615,14 +8615,13 @@ dependencies = [
 
 [[package]]
 name = "wslib-1password"
-version = "0.1.1"
+version = "0.2.1"
 source = "sparse+https://forge.wiredsquare.com/api/packages/wired-square/cargo/"
-checksum = "0d8a77d32fa6fcddbd4d0358945f99804a5fc74c71fcb716c452e846c27af6e2"
+checksum = "856b353e6ded3db83d1e62e6efb73aef5451b6777315ff3081ae99b10766146b"
 dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "tracing",
  "wslib-secret",
 ]
 

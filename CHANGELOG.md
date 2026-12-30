@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - On macOS the vault lock and the ignored-by field record the short host name,
   without `.local` or a domain.
 - `opca` export commands expand `~` in an output path.
+- The log line for a failed `op` call gives its exit code and time, not `op`'s
+  message, which is in the error reported.
 
 ## [0.104.0] - 2026-11-17
 
