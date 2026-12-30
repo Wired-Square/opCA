@@ -2,16 +2,18 @@
 //! writes the vault format needs.
 
 use std::fmt::Display;
+use std::time::{Duration, Instant};
 
 pub use wslib_1password::{
     AccountInfo, Assignment, Error, FieldType, Item, ItemRef, ItemSummary, Runner, VaultInfo,
     accounts, cli_path, find_account, is_item_id,
 };
 use wslib_1password::{Call, Output, map_cli_error};
+use wslib_error::Chain;
 
 use crate::error::OpcaError;
 
-pub type ShellRunner = RetryOnConflict<wslib_1password::ShellRunner>;
+pub type ShellRunner = RetryOnConflict<Logged<wslib_1password::ShellRunner>>;
 pub type Op<R = ShellRunner> = wslib_1password::Op<R>;
 pub type Vault<R = ShellRunner> = wslib_1password::Vault<R>;
 
@@ -27,13 +29,51 @@ impl ShellRunner {
 }
 
 impl<R: Runner> Runner for RetryOnConflict<R> {
-    fn run(&self, call: &Call) -> std::io::Result<Output> {
+    fn run(&self, call: &Call) -> Result<Output, Error> {
         let out = self.0.run(call)?;
         if out.success() || !map_cli_error(&out).is_retryable() {
             return Ok(out);
         }
         log::warn!("{call} raced another write; trying once more");
         self.0.run(call)
+    }
+}
+
+/// Logs every call and how long it took.
+#[derive(Clone, Debug, Default)]
+pub struct Logged<R>(pub R);
+
+impl<R: Runner> Runner for Logged<R> {
+    fn run(&self, call: &Call) -> Result<Output, Error> {
+        let start = Instant::now();
+        let result = self.0.run(call);
+        let (level, line) = log_line(call, &result, start.elapsed());
+        log::log!(level, "{line}");
+        result
+    }
+}
+
+/// Leaves out `op`'s stderr, which can echo a secret.
+fn log_line(
+    call: &Call,
+    result: &Result<Output, Error>,
+    elapsed: Duration,
+) -> (log::Level, String) {
+    match result {
+        Ok(out) if out.success() => (log::Level::Debug, format!("{call} took {elapsed:.1?}")),
+        Ok(out) => {
+            let code = out
+                .code
+                .map_or("a signal".into(), |code| format!("exit code {code}"));
+            (
+                log::Level::Warn,
+                format!("{call} failed with {code} after {elapsed:.1?}"),
+            )
+        }
+        Err(e) => (
+            log::Level::Warn,
+            format!("{call} did not run: {} after {elapsed:.1?}", Chain::new(e)),
+        ),
     }
 }
 
@@ -237,6 +277,40 @@ mod tests {
 
         assert!(matches!(err, Error::WriteConflict(_)));
         assert_eq!(fake.calls().len(), 2);
+    }
+
+    #[test]
+    fn a_logged_call_never_shows_a_secret() {
+        let fake = FakeRunner::new();
+        fake.respond(Output::ok(""));
+        let fields = [assign("password", "hunter2").unwrap()];
+        client(Logged(fake.clone()), None)
+            .vault(fake_vault(&fake).info().clone())
+            .edit_item(&ItemRef::title("CA"), &fields)
+            .unwrap();
+        let call = &fake.calls()[0];
+        assert!(call.args().iter().any(|arg| arg.contains("hunter2")));
+
+        let refused = std::io::Error::other("too many open files");
+        for (result, level, said) in [
+            (Ok(Output::ok("hunter2")), log::Level::Debug, "took 1.5s"),
+            (
+                Ok(Output::fail("bad value hunter2")),
+                log::Level::Warn,
+                "failed with exit code 1 after 1.5s",
+            ),
+            (
+                Err(Error::Io(refused)),
+                log::Level::Warn,
+                "did not run: run op: too many open files after 1.5s",
+            ),
+        ] {
+            let (logged, line) = log_line(call, &result, Duration::from_millis(1500));
+            assert_eq!(logged, level);
+            assert!(line.starts_with("op item edit CA "), "{line}");
+            assert!(line.ends_with(said), "{line}");
+            assert!(!line.contains("hunter2"), "{line}");
+        }
     }
 
     #[test]
