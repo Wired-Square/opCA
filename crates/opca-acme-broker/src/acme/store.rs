@@ -9,6 +9,7 @@ use opca_acme_api::{Challenge as ChallengeType, IssuedCounts};
 use rustls::crypto::CryptoProvider;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use wslib_crypto_jose::base64url;
 use wslib_db_sqlite::sqlx::error::BoxDynError;
 use wslib_db_sqlite::sqlx::migrate::{Migration, MigrationSource, MigrationType, Migrator};
 use wslib_db_sqlite::sqlx::query::Query;
@@ -18,7 +19,7 @@ use wslib_db_sqlite::sqlx::{
 };
 use wslib_db_sqlite::{Chain, Database, stamp};
 
-use super::{Named, Problem, base64url};
+use super::{Named, Problem};
 
 const MIGRATIONS: [(i64, &str, &str); 3] = [
     (
@@ -507,8 +508,9 @@ impl Store {
             .fetch_one(&mut *tx)
             .await?;
             for kind in &authorisation.challenges {
-                let token =
-                    base64url(&wslib_crypto::random::<32>(&self.provider).map_err(Error::Random)?);
+                let token = base64url::encode(
+                    &wslib_crypto::random::<32>(&self.provider).map_err(Error::Random)?,
+                );
                 sqlx::query(
                     "INSERT INTO challenges (authorisation, type, token, status) \
                      VALUES (?, ?, ?, 'pending')",

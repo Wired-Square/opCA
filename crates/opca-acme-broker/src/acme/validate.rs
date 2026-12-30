@@ -17,12 +17,14 @@ use rustls::{CertificateError, ClientConfig, DigitallySignedStruct, SignatureSch
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use wslib_crypto::Fingerprint;
+use wslib_crypto_jose::base64url;
 use wslib_dns::Resolver;
+use wslib_error::Chain;
 use x509_parser::extensions::GeneralName;
 use x509_parser::prelude::{FromDer, X509Certificate};
 
+use super::Problem;
 use super::ProblemType::{Connection, Dns, IncorrectResponse, Tls, Unauthorized};
-use super::{Problem, base64url};
 
 pub const ACME_TLS_1: &[u8] = b"acme-tls/1";
 const ACME_IDENTIFIER: &str = "1.3.6.1.5.5.7.1.31";
@@ -241,7 +243,10 @@ impl<R: Resolver> Validator<R> {
                 Unauthorized,
                 format!("{record} has no TXT record: {e}"),
             )),
-            Err(e) => Err(Problem::new(Dns, format!("looking up {record}: {e}"))),
+            Err(e) => Err(Problem::new(
+                Dns,
+                format!("looking up {record}: {}", Chain::new(&e)),
+            )),
         }
     }
 
@@ -346,7 +351,7 @@ fn check_validation_certificate(
 
 /// What a dns-01 TXT record holds: base64url(SHA-256(key authorisation)).
 pub fn digest(key_authorisation: &str) -> String {
-    base64url(Fingerprint::of(key_authorisation.as_bytes()).as_bytes())
+    base64url::encode(Fingerprint::of(key_authorisation.as_bytes()).as_bytes())
 }
 
 #[derive(Clone, Debug)]

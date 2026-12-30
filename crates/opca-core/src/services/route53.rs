@@ -16,6 +16,8 @@ pub fn extract_dkim_key(value: &str) -> Option<Vec<u8>> {
         .filter(|key| !key.is_empty())
 }
 
+pub use wslib_dns_mail::dkim::key_record_from_pem;
+
 /// What DNS publishes at a DKIM name, against the record opCA holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DkimDnsCheck {
@@ -30,7 +32,7 @@ pub enum DkimDnsCheck {
 /// tell (SERVFAIL, REFUSED, timeout) is an [`OpcaError::Dns`].
 pub async fn check_dkim_record(dns_name: &str, expected: &str) -> Result<DkimDnsCheck, OpcaError> {
     let resolver = HickoryResolver::from_system(HickoryOptions::default())
-        .map_err(|e| OpcaError::Dns(format!("resolver init failed: {e}")))?;
+        .map_err(|e| OpcaError::Dns(format!("resolver init failed: {}", Chain::new(&e))))?;
     compare_dkim_record(&resolver, dns_name, expected).await
 }
 
@@ -42,7 +44,7 @@ async fn compare_dkim_record(
     let found: Vec<String> = match resolver.txt(dns_name).await {
         Ok(answer) => answer.records.iter().map(Txt::joined).collect(),
         Err(e) if e.is_absent() => Vec::new(),
-        Err(e) => return Err(OpcaError::Dns(format!("{dns_name}: {e}"))),
+        Err(e) => return Err(OpcaError::Dns(format!("{dns_name}: {}", Chain::new(&e)))),
     };
     if found.is_empty() {
         return Ok(DkimDnsCheck::NotPublished);
@@ -67,6 +69,7 @@ async fn compare_dkim_record(
 
 use log::{debug, error, info};
 use wslib_dns::{HickoryOptions, HickoryResolver, Resolver, Txt, txt};
+use wslib_error::Chain;
 
 use crate::error::OpcaError;
 use crate::services::storage::AwsCredentials;
@@ -400,5 +403,20 @@ mod tests {
             let resolver = FakeResolver::new().with_failure(DKIM_NAME, error);
             assert!(matches!(check(resolver), Err(OpcaError::Dns(_))));
         }
+    }
+
+    #[test]
+    fn a_failed_lookup_keeps_the_resolvers_reason() {
+        let failed = LookupError::Failed {
+            why: "the exchange failed".into(),
+            source: Some(std::sync::Arc::new(std::io::Error::other("no route"))),
+            causes: Vec::new(),
+        };
+        let resolver = FakeResolver::new().with_failure(DKIM_NAME, failed);
+        let message = check(resolver).unwrap_err().to_string();
+        assert!(
+            message.ends_with("the exchange failed: no route"),
+            "{message}"
+        );
     }
 }

@@ -158,6 +158,7 @@ Organised by concern under [src/](../crates/opca-core/src):
     (`check_dkim_record`), which looks the record up through `wslib-dns` so
     NXDOMAIN/NODATA (not published) stay apart from SERVFAIL, REFUSED or a
     timeout (`OpcaError::Dns`).
+    New records are written by `wslib-dns-mail`'s `key_record_from_pem`.
     Published keys are read with `wslib-dns-mail`'s DKIM parser and compared
     decoded.
   - [backup.rs](../crates/opca-core/src/services/backup.rs) — encrypted
