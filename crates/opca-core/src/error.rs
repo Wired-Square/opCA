@@ -1,5 +1,6 @@
 use serde::Serialize;
 use thiserror::Error;
+use wslib_error::Chain;
 
 /// Unified error type for all OPCA operations.
 ///
@@ -139,7 +140,7 @@ impl From<wslib_1password::Error> for OpcaError {
             E::ItemConflict(m) => OpcaError::ItemConflict(m),
             E::Ambiguous { title, ids } => OpcaError::AmbiguousItem { title, ids },
             E::Cli { message, .. } => OpcaError::CliError(message),
-            E::TimedOut | E::Io(_) => OpcaError::Io(wslib_error::Chain::new(&err).to_string()),
+            E::TimedOut | E::Io(_) => OpcaError::Io(Chain::new(&err).to_string()),
             other => OpcaError::CliError(other.to_string()),
         }
     }
@@ -159,12 +160,26 @@ impl From<openssl::error::ErrorStack> for OpcaError {
 
 impl From<wslib_crypto::Error> for OpcaError {
     fn from(err: wslib_crypto::Error) -> Self {
-        OpcaError::Crypto(err.to_string())
+        OpcaError::Crypto(Chain::new(&err).to_string())
     }
 }
 
 impl From<wslib_crypto_ca::Error> for OpcaError {
     fn from(err: wslib_crypto_ca::Error) -> Self {
-        OpcaError::Crypto(err.to_string())
+        OpcaError::Crypto(Chain::new(&err).to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ca_error_keeps_what_the_decoder_said() {
+        let error =
+            wslib_crypto_ca::CrlView::from_der(&[0x30, 0x03, 0x02, 0x01, 0x01]).unwrap_err();
+        let cause = std::error::Error::source(&error).unwrap().to_string();
+        let said = OpcaError::from(error).to_string();
+        assert!(said.ends_with(&cause), "{said}");
     }
 }

@@ -23,8 +23,7 @@ use super::issue::{BACKDATE, Issuer};
 use super::server::{Server, router};
 use super::validate::Validate;
 use crate::enrolment::{Enrolled, Mode};
-use crate::pki;
-use crate::{Broker, Error};
+use crate::{Broker, Error, listen, pki, told};
 
 const CERT: &str = "acme.crt";
 const KEY: &str = "acme.key";
@@ -82,10 +81,8 @@ impl AcmeListener {
                 let stopped = async {
                     let _ = stopped.await;
                 };
-                if let Err(error) =
-                    wslib_http_server::serve_https(listener, router, tls, stopped).await
-                {
-                    tracing::error!(%error, "the ACME listener failed");
+                if let Err(error) = listen::https("ACME", listener, router, tls, stopped).await {
+                    tracing::error!(error = told(error), "the ACME listener failed");
                 }
             }
         });
@@ -185,7 +182,7 @@ impl Broker {
         match self.serve_acme_under(&enrolled, SystemTime::now()) {
             Ok(()) => true,
             Err(error) => {
-                tracing::error!(%error, "could not serve ACME");
+                tracing::error!(error = told(error), "could not serve ACME");
                 false
             }
         }

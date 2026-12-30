@@ -5,12 +5,14 @@ mod support;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::process::Command;
 
 use opca_acme_broker::{ATTEMPTS, Broker, Config, SCHEME};
 use tempfile::TempDir;
 use wslib_crypto::KeyAlgorithm;
 use wslib_crypto_ca::Csr;
 use wslib_pairing::{OneTimeCode, PairingUri, Redemption, Status};
+use wslib_telemetry::Logs;
 
 fn config(state: &Path) -> Config {
     Config {
@@ -81,6 +83,28 @@ async fn a_restart_issues_nothing_new() {
         .unwrap()
         .unwrap();
     assert_eq!(code.redeem(uri.code()).unwrap(), Redemption::Accepted);
+}
+
+#[tokio::test]
+async fn an_unusable_api_key_is_replaced_and_the_log_says_why() {
+    let (state, broker, _) = first_start().await;
+    let pin = broker.pin();
+    drop(broker);
+    fs::write(state.path().join("api.key"), "not a key").unwrap();
+
+    let logs = Logs::new(&["opca_acme_broker"]);
+    let _logging = tracing::subscriber::set_default(logs.subscriber());
+    let (broker, _) = Broker::start(&config(state.path())).await.unwrap();
+
+    assert_ne!(broker.pin(), pin);
+    let records = logs.snapshot().records;
+    let warned = records
+        .iter()
+        .find(|record| record.message.contains("opCA refuses the new key"))
+        .expect("the operator is warned");
+    let fields = format!("{:?}", warned.fields);
+    assert!(fields.contains("the private key is unusable: "), "{fields}");
+    assert!(fields.contains("api.key"), "{fields}");
 }
 
 #[tokio::test]
@@ -205,4 +229,16 @@ fn a_config_naming_step_ca_is_refused_by_name() {
         .unwrap_err()
         .to_string();
     assert!(refused.contains("step_ca"), "{refused}");
+}
+
+#[test]
+fn a_daemon_that_cannot_start_fails_and_says_why_once() {
+    let ran = Command::new(env!("CARGO_BIN_EXE_opca-acme-broker"))
+        .args(["--config", "/nonexistent/broker.toml"])
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&[ran.stdout, ran.stderr].concat()).into_owned();
+    let why = "the service ended in error: reading /nonexistent/broker.toml: No such file";
+    assert_eq!(said.matches(why).count(), 1, "{said}");
 }

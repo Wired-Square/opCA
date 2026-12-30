@@ -1,4 +1,3 @@
-use std::io;
 use std::sync::Arc;
 
 use axum::Router;
@@ -11,10 +10,10 @@ use axum::routing::{get, post, put};
 use opca_acme_api::{ErrorBody, path};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use wslib_http_server::{Listener, PeerCertificates};
+use wslib_http_server::{Listener, PeerCertificates, ServeError};
 
 use crate::enrolment::bad_request;
-use crate::{Broker, Enrolled, Mode};
+use crate::{Broker, Enrolled, Mode, listen};
 
 type Shared = State<Arc<Broker>>;
 
@@ -23,9 +22,9 @@ pub async fn serve(
     broker: Arc<Broker>,
     listener: Listener,
     stop: impl Future<Output = ()>,
-) -> io::Result<()> {
+) -> Result<(), ServeError> {
     let tls = broker.tls.clone();
-    wslib_http_server::serve_https(listener, router(broker), tls, stop).await
+    listen::https("API", listener, router(broker), tls, stop).await
 }
 
 fn router(broker: Arc<Broker>) -> Router {

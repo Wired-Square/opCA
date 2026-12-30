@@ -41,6 +41,7 @@ use wslib_crypto_ca::{
     X509_CRL,
 };
 use wslib_crypto_x509::AttributeValue;
+use wslib_error::Chain;
 
 /// Identifier for the local user, used as the actor on audit-trail fields
 /// like `ignored_by`. Formatted as `username@hostname` — readable and doesn't
@@ -1820,7 +1821,7 @@ fn verified_csr(csr: &X509Req) -> Result<Csr, OpcaError> {
         &csr.to_der()?,
         crypto_provider().signature_verification_algorithms.all,
     )
-    .map_err(|e| OpcaError::InvalidCertificate(format!("CSR: {e}")))
+    .map_err(|e| OpcaError::InvalidCertificate(format!("CSR: {}", Chain::new(&e))))
 }
 
 fn has_explicit_curve_parameters(csr: &X509Req) -> bool {
@@ -2084,7 +2085,7 @@ pub fn prepare_cert_authority<R: Runner>(
 /// Parse CRL metadata from a PEM string without needing a full CA instance.
 pub fn parse_crl_metadata(pem: &str) -> Result<CrlMetadata, OpcaError> {
     let view = CrlView::from_pem(pem)
-        .map_err(|e| OpcaError::Crypto(format!("Failed to parse CRL PEM: {e}")))?;
+        .map_err(|e| OpcaError::Crypto(format!("Failed to parse CRL PEM: {}", Chain::new(&e))))?;
     Ok(crl_metadata(&view))
 }
 

@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::fmt::Display;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use wslib_crypto_x509::{CertificateView, NameSubtree, inspect, pem};
 use wslib_pairing::{CodeError, PairingCode, Redemption};
 
 use crate::enrolled::operator_config;
-use crate::{Broker, Error};
+use crate::{Broker, Error, told};
 
 /// Whether the broker is waiting to pair, or paired with an opCA.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,18 +236,19 @@ pub(crate) fn host_within(host: &str, domains: &[String]) -> bool {
         })
 }
 
-pub(crate) fn bad_request(message: impl Display) -> ErrorBody {
+pub(crate) fn bad_request(message: impl Into<Error>) -> ErrorBody {
     ErrorBody {
         kind: ErrorKind::BadRequest,
-        message: message.to_string(),
+        message: told(message),
     }
 }
 
-pub(crate) fn internal(error: impl Display) -> ErrorBody {
-    tracing::error!(%error, "enrolment failed");
+pub(crate) fn internal(error: impl Into<Error>) -> ErrorBody {
+    let message = told(error);
+    tracing::error!(error = message, "enrolment failed");
     ErrorBody {
         kind: ErrorKind::Internal,
-        message: error.to_string(),
+        message,
     }
 }
 
@@ -312,6 +312,20 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    #[test]
+    fn an_answer_gives_each_cause() {
+        let refused = || {
+            let cause = io::Error::other("no such status");
+            wslib_db_sqlite::Error::unreadable("orders", "status", cause)
+        };
+        for answer in [internal(refused()), bad_request(refused())] {
+            assert_eq!(
+                answer.message,
+                "unreadable status in orders: no such status"
+            );
+        }
+    }
 
     #[test]
     fn a_host_must_be_a_name_within_the_domains() {

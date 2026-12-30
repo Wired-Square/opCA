@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use opca_acme_broker::{CONFIG_PATH, Config, Error, cli};
+use wslib_error::Chain;
 
 const USAGE: &str = "usage: opca-acme [--config <path>] <command>
 
@@ -27,7 +28,7 @@ fn main() -> ExitCode {
     match run(&path, command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("opca-acme: {error}");
+            eprintln!("opca-acme: {}", Chain::new(&*error));
             ExitCode::FAILURE
         }
     }

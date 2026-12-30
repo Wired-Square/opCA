@@ -6,6 +6,7 @@ use std::time::Duration;
 use opca_acme_broker::app::{self, App, Hooked};
 use opca_acme_broker::{Broker, CONFIG_PATH, Config, Error, Mode, cli};
 use tokio::signal::unix::{SignalKind, signal};
+use wslib_error::Chain;
 use wslib_http_server::{Bounds, Listener};
 use wslib_pairing::{SpentBy, Status};
 
@@ -29,6 +30,7 @@ fn main() -> ExitCode {
     };
     wslib_service::Daemon::new("opca-acme-broker")
         .grace(GRACE)
+        .on_fault(|fault| report(&fault))
         .run(|stop| async move {
             let logs = wslib_appliance_server::logs(&["opca_acme_broker"]);
             let telemetry = wslib_telemetry::Telemetry::new("info");
@@ -127,7 +129,23 @@ fn main() -> ExitCode {
             served?;
             Ok::<_, Error>(())
         })
-        .map_or_else(ExitCode::from, |()| ExitCode::SUCCESS)
+        .map_or_else(
+            |failure| {
+                report(&failure);
+                ExitCode::FAILURE
+            },
+            |()| ExitCode::SUCCESS,
+        )
+}
+
+/// To the log, or to stderr while nothing takes the log; the journal has both, so never to both.
+fn report(error: &(dyn std::error::Error + 'static)) {
+    let error = Chain::new(error);
+    if tracing::enabled!(tracing::Level::ERROR) {
+        tracing::error!("{error}");
+    } else {
+        eprintln!("opca-acme-broker: {error}");
+    }
 }
 
 fn run() -> Result<Run, &'static str> {

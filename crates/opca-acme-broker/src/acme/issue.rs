@@ -17,6 +17,7 @@ use super::store::{Certificate, NewCertificate, Order, Store};
 use super::{Problem, ProblemType};
 use crate::enrolment::{decimal, host_within};
 use crate::pki::{CA_PATH, CRL_PATH};
+use crate::{Error, told};
 
 const DAY: Duration = Duration::from_secs(86_400);
 /// As step-ca does, for clients whose clocks run a little behind.
@@ -97,6 +98,7 @@ impl Issuer {
     ) -> Result<NewCertificate, Problem> {
         let provider = self.authority.signer().provider();
         let csr = Csr::from_der(csr_der, provider.signature_verification_algorithms.all)
+            .map_err(told)
             .map_err(|e| bad_csr(format!("the CSR is unreadable or its signature fails: {e}")))?;
         if csr.spki() == account_key {
             return Err(bad_csr("the CSR's key is the account's key"));
@@ -298,7 +300,8 @@ fn rejected(detail: impl std::fmt::Display) -> Problem {
     Problem::new(ProblemType::RejectedIdentifier, detail)
 }
 
-fn internal(error: impl std::fmt::Display) -> Problem {
-    tracing::error!(%error, "issuing failed");
+fn internal(error: impl Into<Error>) -> Problem {
+    let error = told(error);
+    tracing::error!(error, "issuing failed");
     Problem::new(ProblemType::ServerInternal, error)
 }

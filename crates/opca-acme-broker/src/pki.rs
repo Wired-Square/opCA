@@ -18,12 +18,12 @@ use tokio::sync::{Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 use wslib_crypto_ca::{Authority, CrlView, KeyIdentifierMethod, Reason, Revocation};
 use wslib_crypto_x509::pem;
-use wslib_http_server::{Listener, serve_http};
+use wslib_http_server::{Listener, ServeError};
 
 use crate::acme::issue::BACKDATE;
 use crate::acme::store::Certificate;
 use crate::enrolment::{Enrolled, Mode, internal};
-use crate::{Broker, Error};
+use crate::{Broker, Error, listen, told};
 
 pub const CA_PATH: &str = "/ca.crt";
 pub const CRL_PATH: &str = "/crl";
@@ -175,10 +175,10 @@ impl Broker {
         self: Arc<Self>,
         listener: Listener,
         stop: CancellationToken,
-    ) -> io::Result<()> {
+    ) -> Result<(), ServeError> {
         let routes = routes(self.published.clone());
         let (served, ()) = tokio::join!(
-            serve_http(listener, routes, stop.clone().cancelled_owned()),
+            listen::http("PKI", listener, routes, stop.clone().cancelled_owned()),
             self.keep_crl_fresh(stop),
         );
         served
@@ -188,7 +188,7 @@ impl Broker {
         loop {
             let force = self.published.stale.swap(false, Ordering::SeqCst);
             let wait = self.refresh_crl(force).await.unwrap_or_else(|error| {
-                tracing::error!(%error, "could not sign the CRL");
+                tracing::error!(error = told(error), "could not sign the CRL");
                 if force {
                     self.published.stale.store(true, Ordering::SeqCst);
                 }

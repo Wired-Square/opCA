@@ -21,7 +21,7 @@ use wslib_crypto_x509::{inspect, pem};
 use crate::acme::store::{SCHEMA, Store};
 use crate::broker::lock_state;
 use crate::enrolment::{self, Enrolled, Mode, bad_request, decimal, rfc_3339};
-use crate::{Broker, Error};
+use crate::{Broker, Error, told};
 
 pub const FORMAT: &str = "opca-acme-broker";
 pub const VERSION: u32 = 1;
@@ -264,7 +264,7 @@ impl Broker {
             .ok()
             .and_then(|chain| inspect(chain.first()?).ok())
             .ok_or_else(|| "its chain did not parse".to_string())?;
-        let current = enrolment::load(&self.state).map_err(|e| e.to_string())?;
+        let current = enrolment::load(&self.state).map_err(told)?;
         if subordinate.spki != self.subordinate().spki() {
             if let Mode::Enrolled(_) = current {
                 return Err(
@@ -402,10 +402,11 @@ fn discard(staged: Option<&Path>) -> Result<(), ErrorBody> {
     staged.map_or(Ok(()), |db| remove_db(db).map_err(failed))
 }
 
-pub(crate) fn failed(error: impl std::fmt::Display) -> ErrorBody {
-    tracing::error!(%error, "the backup hook failed");
+pub(crate) fn failed(error: impl Into<Error>) -> ErrorBody {
+    let message = told(error);
+    tracing::error!(error = message, "the backup hook failed");
     ErrorBody {
         kind: opca_acme_api::ErrorKind::Internal,
-        message: error.to_string(),
+        message,
     }
 }

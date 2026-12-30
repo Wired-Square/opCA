@@ -28,12 +28,12 @@ use wslib_appliance_store::Store;
 use wslib_appliance_types::Branding;
 use wslib_appliance_types::backup::{MAX_BUNDLE_LEN, RestoreReport};
 use wslib_appliance_types::hooks::{AppInspection, AppRestore};
-use wslib_http_server::{Listener, serve_http};
+use wslib_http_server::Listener;
 
 use crate::api::reply;
 use crate::backup::{Capture, both_blocked, capture_left, failed, warned_of_blocked};
 use crate::enrolment::bad_request;
-use crate::{Broker, Config, Error, Mode};
+use crate::{Broker, Config, Error, Mode, listen};
 
 mod api;
 
@@ -167,15 +167,15 @@ impl App {
         let refuse =
             Router::new().fallback(|| async { (StatusCode::SERVICE_UNAVAILABLE, NEEDS_HOST) });
         let hooked = Hooked::NeedsHost(self.data.join("state"));
-        let refusing = |listener, stop: CancellationToken| {
+        let refusing = |name, listener, stop: CancellationToken| {
             let refuse = refuse.clone();
-            async move { Ok(serve_http(listener, refuse, stop.cancelled_owned()).await?) }
+            async move { Ok(listen::http(name, listener, refuse, stop.cancelled_owned()).await?) }
         };
         tokio::try_join!(
             self.serve_console(sockets, hooked, logs, stop.clone().cancelled_owned()),
-            refusing(acme, stop.clone()),
-            refusing(pki, stop.clone()),
-            refusing(api, stop),
+            refusing("ACME", acme, stop.clone()),
+            refusing("PKI", pki, stop.clone()),
+            refusing("API", api, stop),
         )?;
         Ok(())
     }

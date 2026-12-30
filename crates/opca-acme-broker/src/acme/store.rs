@@ -17,7 +17,8 @@ use wslib_db_sqlite::sqlx::sqlite::{SqliteArguments, SqliteConnectOptions, Sqlit
 use wslib_db_sqlite::sqlx::{
     self, ConnectOptions, Connection, Row, Sqlite, SqliteConnection, Transaction,
 };
-use wslib_db_sqlite::{Chain, Database, stamp};
+use wslib_db_sqlite::{Chain as Migrated, Database, stamp};
+use wslib_error::Chain;
 
 use super::{Named, Problem};
 
@@ -155,8 +156,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Db(e) => e.fmt(f),
-            Self::Random(e) => write!(f, "minting a token: {e}"),
+            Self::Db(e) => Chain::new(e).fmt(f),
+            Self::Random(e) => write!(f, "minting a token: {}", Chain::new(e)),
             Self::NotFound { table, key } => write!(f, "{table} has no row {key}"),
             Self::Transition { table, from, to } => {
                 write!(f, "{table}: {from} cannot become {to}")
@@ -375,7 +376,10 @@ impl Store {
                     chain: "acme".into(),
                     source,
                 })?;
-        let db = Database::open(path, &[Chain::new("acme", &migrator)]).await?;
+        let db = Database::open(path, &[Migrated::new("acme", &migrator)]).await?;
+        for file in db.unrestricted() {
+            tracing::warn!("{}", Chain::new(file));
+        }
         Ok(Self { db, provider })
     }
 
@@ -904,7 +908,10 @@ impl Store {
     pub async fn open_restorable(&self, path: &Path) -> Result<u64, Error> {
         let copy = Self::open(path, self.provider.clone()).await?;
         let checked = copy.restorable_beside(self).await;
-        copy.db.close().await;
+        let open = copy.db.close().await;
+        if open > 0 {
+            tracing::warn!(open, path = %path.display(), "closed a database with connections open");
+        }
         checked
     }
 
@@ -1144,11 +1151,17 @@ fn account(row: &SqliteRow) -> Result<Account, Error> {
     })
 }
 
+fn unknown(table: &'static str, what: &'static str, value: &str) -> Error {
+    Error::Db(wslib_db_sqlite::Error::Unreadable {
+        table,
+        what,
+        source: format!("{value:?}").into(),
+    })
+}
+
 fn challenge_type(row: &SqliteRow) -> Result<ChallengeType, Error> {
     let kind: &str = row.try_get("type")?;
-    parse_challenge(kind).ok_or_else(|| {
-        wslib_db_sqlite::Error::unreadable("challenges", "type", format!("{kind:?}")).into()
-    })
+    parse_challenge(kind).ok_or_else(|| unknown("challenges", "type", kind))
 }
 
 fn challenge(row: &SqliteRow) -> Result<Challenge, Error> {
@@ -1202,9 +1215,7 @@ fn parse_challenge(name: &str) -> Option<ChallengeType> {
 
 fn status<S: Named>(row: &SqliteRow, table: &'static str) -> Result<S, Error> {
     let text: &str = row.try_get("status")?;
-    S::parse(text).ok_or_else(|| {
-        wslib_db_sqlite::Error::unreadable(table, "status", format!("{text:?}")).into()
-    })
+    S::parse(text).ok_or_else(|| unknown(table, "status", text))
 }
 
 fn now() -> String {

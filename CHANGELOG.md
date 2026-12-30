@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `opca` export commands expand `~` in an output path.
 - The log line for a failed `op` call gives its exit code and time, not `op`'s
   message, which is in the error reported.
+- The ACME broker logs, under its own name rather than `wslib_*`, each address
+  it listens on, connections cut off when it stops, and an API key it could not
+  use and replaced, which opCA refuses until it is enrolled or paired again.
+  A log filter on `wslib_tls`, `wslib_service` or `wslib_http_server` misses
+  them.
 
 ## [0.104.0] - 2026-11-17
 

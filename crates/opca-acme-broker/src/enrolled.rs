@@ -15,7 +15,7 @@ use wslib_tls::{KeyFingerprint, Location, Serving};
 
 use crate::acme::store::{self, Certificate};
 use crate::enrolment::{Enrolled, Mode, bad_request, decimal, internal, rfc_3339};
-use crate::{Broker, Error};
+use crate::{Broker, Error, told};
 
 /// The API's TLS once enrolled: a client must chain to `root` and present the operator's key.
 /// Blocks: the pinned `Serving` is a second one, read from the same files.
@@ -32,7 +32,8 @@ pub(crate) fn operator_config(
         Location::named(location.cert(), location.key()),
         Vec::new,
         KeyAlgorithm::EcP256,
-    )?;
+    )?
+    .serving;
     if pinned.key_fingerprint() != serving.key_fingerprint() {
         return Err("the API key on disk is not the one being served".into());
     }
@@ -175,7 +176,7 @@ impl Broker {
             "revoked a certificate at opCA's request"
         );
         if let Err(error) = self.refresh_crl(true).await {
-            tracing::error!(%error, "could not sign the CRL; retrying");
+            tracing::error!(error = told(error), "could not sign the CRL; retrying");
             self.published.resign();
         }
         Ok(issued(revoked))
