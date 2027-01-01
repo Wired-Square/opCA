@@ -26,7 +26,7 @@ edition = "2024"
 rust-version = "1.99"
 TOML
 cp "$root/.cargo/config.toml" "$work/src/.cargo/config.toml"
-(cd "$work/src" && cargo vendor --versioned-dirs vendor >> .cargo/config.toml)
+(cd "$work/src" && cargo vendor --respect-source-config --versioned-dirs vendor >> .cargo/config.toml)
 # A Cortex-A53 (the Pi 3, the Zero 2 W) can miscompute an address at an
 # unpatched erratum 843419 site. bookworm's ld leaves one even with its fix on;
 # lld's fix patches it, so an arm64 build needs lld.
