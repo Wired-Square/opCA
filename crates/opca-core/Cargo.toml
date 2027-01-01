@@ -30,7 +30,7 @@ wslib-crypto-x509 = { version = "0.2.2", registry = "wired-square" }
 wslib-crypto-ca = { version = "0.3", registry = "wired-square" }
 wslib-dns-mail = { version = "0.6.1", registry = "wired-square" }
 wslib-1password = { version = "0.2.1", registry = "wired-square" }
-# Forwards what wslib-mcp traces to `log`.
+# Forwards what rmcp and the AWS SDK trace to `log`.
 tracing = { version = "0.1", features = ["log"] }
 aws-sdk-s3 = "1"
 aws-sdk-route53 = "1"
