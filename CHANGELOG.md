@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   A log filter on `wslib_tls`, `wslib_service` or `wslib_http_server` misses
   them.
 
+### Security
+
+- The desktop app and `opca` now bundle OpenSSL 4.1.1, up from 3.5.5, which had
+  known vulnerabilities. The broker still uses the system's OpenSSL.
+
 ## [0.104.0] - 2026-11-17
 
 ### Added
