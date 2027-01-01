@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 opca-core = { path = "../opca-core" }
 clap = { version = "4", features = ["derive"] }
-rpassword = "5"
+rpassword = "8"
 openssl = "0.10"
 base64 = "0.22"
 env_logger = "0.11"
