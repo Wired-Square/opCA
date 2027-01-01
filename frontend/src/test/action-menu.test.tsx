@@ -25,7 +25,7 @@ function mount() {
 describe("ActionMenu", () => {
   it("draws the kit's ⋮ trigger and builds no items until opened", () => {
     mount();
-    expect(trigger()).toHaveTextContent("⋮");
+    expect(trigger().querySelector("svg")).toBeInTheDocument();
     expect(items()).toHaveLength(0);
   });
 

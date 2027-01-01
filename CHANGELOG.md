@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.105.0] - 2027-01-01
 
 ### Changed
 
@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   use and replaced, which opCA refuses until it is enrolled or paired again.
   A log filter on `wslib_tls`, `wslib_service` or `wslib_http_server` misses
   them.
+
+### Security
+
+- The desktop app and `opca` now bundle OpenSSL 4.1.1, up from 3.5.5, which had
+  known vulnerabilities. The broker still uses the system's OpenSSL.
+- The TLS, HTTP and AWS libraries are updated past their published advisories.
 
 ## [0.104.0] - 2026-11-17
 

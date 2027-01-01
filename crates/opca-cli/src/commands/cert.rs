@@ -1,3 +1,5 @@
+use std::io::{BufRead, IsTerminal};
+
 use openssl::x509::X509;
 
 use opca_core::error::OpcaError;
@@ -478,19 +480,29 @@ fn parse_bulk_file(path: &str) -> Result<Vec<(String, Vec<String>)>, OpcaError> 
 }
 
 pub fn get_password(prompt: &str) -> Result<String, OpcaError> {
-    let password = rpassword::prompt_password_stderr(prompt)
-        .map_err(|e| OpcaError::Other(format!("Failed to read password: {e}")))?;
-    let confirm = rpassword::prompt_password_stderr("Confirm password: ")
-        .map_err(|e| OpcaError::Other(format!("Failed to read password: {e}")))?;
-    if password != confirm {
+    let password = get_password_single(prompt)?;
+    if password != get_password_single("Confirm password: ")? {
         return Err(OpcaError::Other("Passwords do not match".into()));
     }
     Ok(password)
 }
 
+/// Piped input is read here because `rpassword` reads only the terminal.
 pub fn get_password_single(prompt: &str) -> Result<String, OpcaError> {
-    rpassword::prompt_password_stderr(prompt)
-        .map_err(|e| OpcaError::Other(format!("Failed to read password: {e}")))
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        rpassword::prompt_password(prompt)
+    } else {
+        read_password_line(stdin.lock())
+    }
+    .map_err(|e| OpcaError::Other(format!("Failed to read password: {e}")))
+}
+
+fn read_password_line(input: impl BufRead) -> std::io::Result<String> {
+    input
+        .lines()
+        .next()
+        .unwrap_or_else(|| Err(std::io::ErrorKind::UnexpectedEof.into()))
 }
 
 #[cfg(test)]
@@ -500,6 +512,14 @@ mod tests {
 
     use super::*;
     use crate::{Cli, Commands};
+
+    #[test]
+    fn a_piped_password_and_its_confirmation_are_read_line_by_line() {
+        let mut piped: &[u8] = b"hunter 2\r\nhunter 2\n";
+        assert_eq!(read_password_line(&mut piped).unwrap(), "hunter 2");
+        assert_eq!(read_password_line(&mut piped).unwrap(), "hunter 2");
+        assert!(read_password_line(&mut piped).is_err());
+    }
 
     #[test]
     fn publish_takes_one_serial_or_cn() {
