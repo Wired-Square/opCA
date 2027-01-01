@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The desktop app and `opca` now bundle OpenSSL 4.1.1, up from 3.5.5, which had
   known vulnerabilities. The broker still uses the system's OpenSSL.
+- The TLS, HTTP and AWS libraries are updated past their published advisories.
 
 ## [0.104.0] - 2026-11-17
 

@@ -14,8 +14,8 @@
 //! via PBKDF2-HMAC-SHA256 (600,000 iterations). Data never touches disk
 //! unencrypted.
 
+use aes_gcm::Aes256Gcm;
 use aes_gcm::aead::{Aead, KeyInit, Payload};
-use aes_gcm::{Aes256Gcm, Nonce};
 use pbkdf2::pbkdf2_hmac;
 use rand::RngCore;
 use sha2::Sha256;
@@ -50,12 +50,10 @@ pub fn encrypt_payload(plaintext: &[u8], password: &str) -> Result<Vec<u8>, Opca
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| OpcaError::Crypto(format!("Failed to create cipher: {e}")))?;
 
-    let nonce = Nonce::from_slice(&nonce_bytes);
-
     // aes-gcm crate's encrypt returns ciphertext || tag (tag appended)
     let ct_with_tag = cipher
         .encrypt(
-            nonce,
+            (&nonce_bytes).into(),
             Payload {
                 msg: plaintext,
                 aad: b"",
@@ -112,8 +110,6 @@ pub fn decrypt_payload(data: &[u8], password: &str) -> Result<Vec<u8>, OpcaError
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| OpcaError::Crypto(format!("Failed to create cipher: {e}")))?;
 
-    let nonce = Nonce::from_slice(nonce_bytes);
-
     // Reconstruct ciphertext || tag for the aes-gcm crate
     let mut ct_with_tag = Vec::with_capacity(ciphertext.len() + TAG_LENGTH);
     ct_with_tag.extend_from_slice(ciphertext);
@@ -121,7 +117,7 @@ pub fn decrypt_payload(data: &[u8], password: &str) -> Result<Vec<u8>, OpcaError
 
     let plaintext = cipher
         .decrypt(
-            nonce,
+            nonce_bytes.into(),
             Payload {
                 msg: &ct_with_tag,
                 aad: b"",
